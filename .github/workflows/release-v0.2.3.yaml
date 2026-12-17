@@ -1,0 +1,42 @@
+name: Publish v0.2.3
+
+on:
+  push:
+    paths:
+      - ".github/workflows/release-v0.2.3.yaml"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish v0.2.3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.2.3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v0.2.3 already exists"
+            exit 0
+          fi
+
+          cat > /tmp/release-notes.md <<'EOF'
+          ## What's changed
+
+          - Preserve the last clean Ocado order snapshot when required GraphQL fields are temporarily unavailable.
+          - Persist the clean snapshot in Home Assistant local storage so it survives restarts.
+          - Treat partial responses affecting delivery slots or edit deadlines as stale/failed refreshes instead of replacing entities with zero or unknown values.
+          - Expose stale-data state, Ocado's raw source-order count and privacy-safe partial-error metadata.
+          - Continue accepting a genuine clean zero-orders response normally.
+
+          The integration remains strictly read-only.
+
+          Note: a clean response must occur at least once on v0.2.3 before a persistent cache exists.
+          EOF
+
+          gh release create v0.2.3 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "44b6481fd8e964b9f4943fd9fcbce53f4dcde0c8" \
+            --title "v0.2.3" \
+            --notes-file /tmp/release-notes.md
