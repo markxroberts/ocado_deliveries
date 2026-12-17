@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+import logging
 import re
 import shlex
 from typing import Any
@@ -10,6 +12,8 @@ import aiohttp
 
 from .const import BASE_URL, GRAPHQL_URL, USER_AGENT
 from .models import OcadoOrder, parse_datetime
+
+_LOGGER = logging.getLogger(__name__)
 
 CSRF_RE = re.compile(r'"csrf":\{"token":"([^"]+)"')
 
@@ -88,6 +92,61 @@ query GetUpcomingOrders {
   }
 }
 """.strip()
+
+
+def _safe_graphql_error_summary(errors: Any) -> str:
+    """Return privacy-safe GraphQL error metadata for logs and exceptions."""
+    if not isinstance(errors, list):
+        return "unknown GraphQL errors"
+
+    details: list[tuple[str, str | None]] = []
+
+    for error in errors:
+        if not isinstance(error, dict):
+            details.append(("<unknown>", None))
+            continue
+
+        raw_path = error.get("path")
+        path_parts: list[str] = []
+        if isinstance(raw_path, list):
+            for part in raw_path:
+                if isinstance(part, str):
+                    path_parts.append(part)
+                elif isinstance(part, int):
+                    if path_parts:
+                        path_parts[-1] = f"{path_parts[-1]}[]"
+                    else:
+                        path_parts.append("[]")
+
+        safe_path = ".".join(path_parts) if path_parts else "<unknown>"
+
+        code: str | None = None
+        extensions = error.get("extensions")
+        if isinstance(extensions, dict):
+            raw_code = extensions.get("code")
+            if isinstance(raw_code, (str, int)):
+                candidate = str(raw_code)
+                if re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", candidate):
+                    code = candidate
+
+        details.append((safe_path, code))
+
+    counts = Counter(details)
+    labels: list[str] = []
+    for (path, code), count in counts.most_common(8):
+        label = path
+        if code:
+            label += f" [{code}]"
+        if count > 1:
+            label += f" x{count}"
+        labels.append(label)
+
+    hidden = max(0, len(counts) - len(labels))
+    if hidden:
+        labels.append(f"+{hidden} other path(s)")
+
+    error_count = len(errors)
+    return f"{error_count} GraphQL error{'s' if error_count != 1 else ''}; paths: " + ", ".join(labels)
 
 
 class OcadoError(Exception):
@@ -284,11 +343,38 @@ class OcadoApi:
 
         errors = data.get("errors")
         if errors:
-            messages = "; ".join(str(item.get("message", item)) for item in errors)
+            messages = "; ".join(
+                str(item.get("message", ""))
+                for item in errors
+                if isinstance(item, dict)
+            )
             lowered = messages.lower()
+
+            # Authentication failures must never be treated as partial success.
             if "auth" in lowered or "forbidden" in lowered or "csrf" in lowered:
-                raise OcadoAuthError(messages)
-            raise OcadoApiError(f"Ocado GraphQL error: {messages}")
+                raise OcadoAuthError("Ocado GraphQL authentication failed")
+
+            error_summary = _safe_graphql_error_summary(errors)
+            response_data = data.get("data")
+            raw_orders = (
+                response_data.get("ordersUpcoming")
+                if isinstance(response_data, dict)
+                else None
+            )
+
+            # GraphQL may return useful data alongside errors from optional
+            # fields/resolvers. Keep the valid upcoming-order list rather than
+            # making every entity unavailable, but log only privacy-safe error
+            # metadata so a broken field can be identified.
+            if isinstance(raw_orders, list):
+                _LOGGER.warning(
+                    "Ocado GraphQL returned partial data (%s); "
+                    "using the available upcoming-order data",
+                    error_summary,
+                )
+                return data
+
+            raise OcadoApiError(f"Ocado GraphQL returned {error_summary}")
 
         return data
 
