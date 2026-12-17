@@ -161,6 +161,42 @@ class OcadoApiError(OcadoError):
     """Ocado returned an unexpected response."""
 
 
+class OcadoPartialDataError(OcadoApiError):
+    """Ocado returned orders but required fields were incomplete."""
+
+    def __init__(
+        self,
+        summary: str,
+        *,
+        raw_order_count: int,
+        invalid_order_count: int,
+    ) -> None:
+        self.summary = summary
+        self.raw_order_count = raw_order_count
+        self.invalid_order_count = invalid_order_count
+        super().__init__(
+            f"Ocado returned {raw_order_count} upcoming order(s), but "
+            f"{invalid_order_count} had incomplete required data ({summary})"
+        )
+
+
+def _partial_errors_affect_required_data(errors: Any) -> bool:
+    """Return whether GraphQL errors affect delivery times or edit deadlines."""
+    if not isinstance(errors, list):
+        return False
+
+    for error in errors:
+        if not isinstance(error, dict):
+            continue
+        path = error.get("path")
+        if not isinstance(path, list):
+            continue
+        if "slot" in path or "guaranteedEditableBy" in path:
+            return True
+
+    return False
+
+
 def extract_cookie(value: str) -> str:
     """Extract a Cookie value from raw cookie text, request headers or cURL."""
     text = value.strip()
@@ -302,7 +338,9 @@ class OcadoApi:
         self._csrf_token = match.group(1)
         return self._csrf_token
 
-    async def _async_graphql(self, *, retry_csrf: bool = True) -> dict[str, Any]:
+    async def _async_graphql(
+        self, *, retry_csrf: bool = True
+    ) -> tuple[dict[str, Any], str | None, bool]:
         token = await self.async_get_csrf_token()
         headers = self._base_headers()
         headers.update(
@@ -355,6 +393,7 @@ class OcadoApi:
                 raise OcadoAuthError("Ocado GraphQL authentication failed")
 
             error_summary = _safe_graphql_error_summary(errors)
+            required_data_affected = _partial_errors_affect_required_data(errors)
             response_data = data.get("data")
             raw_orders = (
                 response_data.get("ordersUpcoming")
@@ -372,15 +411,15 @@ class OcadoApi:
                     "using the available upcoming-order data",
                     error_summary,
                 )
-                return data
+                return data, error_summary, required_data_affected
 
             raise OcadoApiError(f"Ocado GraphQL returned {error_summary}")
 
-        return data
+        return data, None, False
 
     async def async_get_upcoming_orders(self) -> list[OcadoOrder]:
         """Return Ocado's upcoming orders."""
-        result = await self._async_graphql()
+        result, partial_error_summary, required_data_affected = await self._async_graphql()
         raw_orders = result.get("data", {}).get("ordersUpcoming")
         if raw_orders is None:
             raise OcadoApiError("Ocado response did not contain ordersUpcoming")
@@ -388,12 +427,18 @@ class OcadoApi:
             raise OcadoApiError("Ocado returned an invalid ordersUpcoming value")
 
         orders: list[OcadoOrder] = []
+        invalid_required_count = 0
         for raw in raw_orders:
+            if not isinstance(raw, dict):
+                invalid_required_count += 1
+                continue
+
             slot = raw.get("slot") or {}
             time_window = slot.get("timeWindow") or {}
             start = parse_datetime(time_window.get("start"))
             end = parse_datetime(time_window.get("end"))
             if start is None or end is None or end <= start:
+                invalid_required_count += 1
                 continue
 
             prices = raw.get("prices") or {}
@@ -432,6 +477,15 @@ class OcadoApi:
                     eta_from=parse_datetime(eta_window.get("from")),
                     eta_to=parse_datetime(eta_window.get("to")),
                 )
+            )
+
+        if partial_error_summary and (
+            required_data_affected or invalid_required_count > 0
+        ):
+            raise OcadoPartialDataError(
+                partial_error_summary,
+                raw_order_count=len(raw_orders),
+                invalid_order_count=max(invalid_required_count, 1),
             )
 
         orders.sort(key=lambda order: order.start)
