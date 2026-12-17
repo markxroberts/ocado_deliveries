@@ -20,11 +20,25 @@ The integration contains only the `GetUpcomingOrders` GraphQL **query**. It cont
 
 ## Installation / upgrade
 
+### Marketplace
+
+On Home Assistant 2026.11 or later:
+
+1. Go to **Settings > Marketplace**.
+2. Select **Add from link**.
+3. Enter `markxroberts/ocado_deliveries` (or the full GitHub repository URL).
+4. Add it as an **Integration** and install it.
+5. Go to **Settings > Devices & services > Add integration > Ocado Deliveries**.
+
+Once the repository is accepted into the Marketplace catalog, you can find it directly by searching Marketplace instead of adding the repository link first.
+
+[![Open your Home Assistant instance and start setting up Ocado Deliveries.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ocado_deliveries)
+
+### Manual installation
+
 Copy `custom_components/ocado_deliveries` into Home Assistant's `/config/custom_components/` directory and restart Home Assistant.
 
-For an upgrade, replace the existing `ocado_deliveries` directory with the new one and restart. Existing v0.1.x config entries do not need to be removed or recreated.
-
-Then go to **Settings > Devices & services**. To add it for the first time choose **Add integration > Ocado Deliveries**.
+For an upgrade, replace the existing `ocado_deliveries` directory with the new one and restart. Existing config entries do not need to be removed or recreated.
 
 ## Authentication
 
