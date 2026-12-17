@@ -58,6 +58,8 @@ class OcadoNextDeliverySensor(OcadoEntity, SensorEntity):
         if not order:
             return None
         return {
+            "data_stale": self.coordinator.data_is_stale,
+            "source_order_count": self.coordinator.partial_raw_order_count,
             "end": order.end.isoformat(),
             "order_id": order.order_id,
             "status": order.status,
@@ -96,6 +98,13 @@ class OcadoNextEditDeadlineSensor(OcadoEntity, SensorEntity):
         )
         return deadlines[0] if deadlines else None
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "data_stale": self.coordinator.data_is_stale,
+            "source_order_count": self.coordinator.partial_raw_order_count,
+        }
+
 
 class OcadoUpcomingCountSensor(OcadoEntity, SensorEntity):
     """Number of upcoming Ocado deliveries."""
@@ -111,3 +120,16 @@ class OcadoUpcomingCountSensor(OcadoEntity, SensorEntity):
     def native_value(self) -> int:
         now = dt_util.now()
         return sum(1 for order in self.coordinator.data or [] if order.end >= now)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "data_stale": self.coordinator.data_is_stale,
+            "source_order_count": self.coordinator.partial_raw_order_count,
+            "partial_error": self.coordinator.partial_error_summary,
+            "cached_at": (
+                self.coordinator.cached_at.isoformat()
+                if self.coordinator.cached_at
+                else None
+            ),
+        }
