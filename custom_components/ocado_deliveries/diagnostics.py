@@ -42,6 +42,10 @@ async def async_get_config_entry_diagnostics(
         },
         "coordinator": {
             "last_update_success": coordinator.last_update_success,
+            "data_stale": coordinator.data_is_stale,
+            "cache_available": coordinator.has_cached_data,
+            "partial_raw_order_count": coordinator.partial_raw_order_count,
+            "partial_error_summary": coordinator.partial_error_summary,
             "order_count": len(orders),
             "orders": safe_orders,
         },
