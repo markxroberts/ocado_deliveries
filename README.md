@@ -51,10 +51,14 @@ Home Assistant diagnostics are supported. Diagnostics redact the saved cookie an
 
 The normal Home Assistant entities do expose the order information needed for automations and display, including the next order's ID, total, edit deadline and tracking information.
 
+## Partial GraphQL errors
+
+Ocado can occasionally return valid upcoming-order data together with GraphQL errors from optional fields such as tracking. The integration keeps the valid order data available and logs only privacy-safe GraphQL paths/error codes to help identify the failing field. Authentication and CSRF errors are never accepted as partial success.
+
 ## Limitations
 
 This uses Ocado's private website API rather than a published public API. Ocado can change its website schema, authentication or anti-bot behaviour without notice. A browser-session refresh may occasionally be required.
 
 ## Version
 
-0.2.1
+0.2.2
