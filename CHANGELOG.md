@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3
+
+- Treat partial GraphQL responses as transient failures when required delivery-slot or edit-deadline data is affected.
+- Persist the last clean upcoming-order snapshot in Home Assistant local storage.
+- Retain the last clean snapshot across partial Ocado outages and Home Assistant restarts instead of replacing it with zero/unknown data.
+- Expose `data_stale`, Ocado's raw source-order count and safe partial-error information on sensors/diagnostics.
+- A genuine clean response containing zero upcoming orders still replaces the cache with an empty snapshot.
+
 ## 0.2.2
 
 - Preserve valid `ordersUpcoming` data when Ocado returns GraphQL partial errors from optional fields/resolvers.
