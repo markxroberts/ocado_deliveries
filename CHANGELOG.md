@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+
+- Preserve valid `ordersUpcoming` data when Ocado returns GraphQL partial errors from optional fields/resolvers.
+- Log privacy-safe GraphQL error paths and extension codes, with repeated paths collapsed to counts.
+- Never log GraphQL response bodies, order IDs, cookies, addresses, prices, or raw error messages as part of partial-error diagnostics.
+- Authentication/CSRF errors still fail normally and trigger Home Assistant reauthentication.
+
 ## 0.2.1
 
 - Added local Home Assistant `brand/` assets using Ocado Retail's official logo artwork, including light/dark and 1x/2x variants.
