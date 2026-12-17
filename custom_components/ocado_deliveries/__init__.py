@@ -31,7 +31,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: OcadoConfigEntry) -> boo
     """Set up Ocado Deliveries from a config entry."""
     api = OcadoApi(async_get_clientsession(hass), entry.data[CONF_COOKIE])
     coordinator = OcadoCoordinator(hass, entry, api)
-    await coordinator.async_config_entry_first_refresh()
+    cache_loaded = await coordinator.async_load_cache()
+    if cache_loaded:
+        await coordinator.async_refresh()
+    else:
+        await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = OcadoRuntimeData(api=api, coordinator=coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
