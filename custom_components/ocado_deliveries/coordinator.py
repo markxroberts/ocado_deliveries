@@ -156,14 +156,19 @@ class OcadoCoordinator(DataUpdateCoordinator[list[OcadoOrder]]):
         return True
 
     async def _async_save_cache(self, orders: list[OcadoOrder]) -> None:
-        """Persist a clean order snapshot."""
+        """Persist a clean order snapshot without failing live updates."""
         saved_at = dt_util.utcnow()
-        await self._store.async_save(
-            {
-                "saved_at": saved_at.isoformat(),
-                "orders": [_serialize_order(order) for order in orders],
-            }
-        )
+        try:
+            await self._store.async_save(
+                {
+                    "saved_at": saved_at.isoformat(),
+                    "orders": [_serialize_order(order) for order in orders],
+                }
+            )
+        except HomeAssistantError as err:
+            _LOGGER.warning("Unable to save cached Ocado order data: %s", err)
+            return
+
         self._cached_orders = list(orders)
         self.cached_at = saved_at
 
@@ -197,10 +202,15 @@ class OcadoCoordinator(DataUpdateCoordinator[list[OcadoOrder]]):
                     err.summary,
                     self.cached_at.isoformat() if self.cached_at else "an earlier refresh",
                 )
-                return list(self._cached_orders)
             raise UpdateFailed(
                 f"Ocado returned {err.raw_order_count} upcoming order(s), but "
-                "delivery slot/edit-deadline data is temporarily unavailable"
+                "delivery slot/edit-deadline data is temporarily unavailable; "
+                "the last clean snapshot is being retained"
+                if self._cached_orders is not None
+                else (
+                    f"Ocado returned {err.raw_order_count} upcoming order(s), but "
+                    "delivery slot/edit-deadline data is temporarily unavailable"
+                )
             ) from err
         except OcadoApiError as err:
             self._mark_stale()
