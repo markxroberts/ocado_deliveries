@@ -67,7 +67,9 @@ The normal Home Assistant entities do expose the order information needed for au
 
 ## Partial GraphQL errors
 
-Ocado can occasionally return valid upcoming-order data together with GraphQL errors from optional fields such as tracking. The integration keeps the valid order data available and logs only privacy-safe GraphQL paths/error codes to help identify the failing field. Authentication and CSRF errors are never accepted as partial success.
+Ocado can occasionally return upcoming-order records together with GraphQL errors. Errors affecting optional fields such as tracking are tolerated when the delivery slot remains usable. If required delivery-slot or edit-deadline data is incomplete, the integration retains its last clean snapshot instead of replacing entities with zero/unknown values.
+
+The last clean snapshot is stored locally in Home Assistant so it survives restarts. When cached data is being used, the sensors expose `data_stale: true`, the raw number of orders Ocado reported, and privacy-safe GraphQL error metadata. A clean response containing genuinely zero upcoming orders is still accepted and replaces the cache. Authentication and CSRF errors are never accepted as partial success.
 
 ## Limitations
 
@@ -75,4 +77,4 @@ This uses Ocado's private website API rather than a published public API. Ocado 
 
 ## Version
 
-0.2.2
+0.2.3
